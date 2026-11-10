@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --primary-teal: #0d9488;
+    --primary-light-blue: #0284c7;
+    --primary-soft-green: #10b981;
+    --calm-bg: #f8fafc;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #f8fafc;
+    color: #1e293b;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 0;
+    text-align: left;
+  }
+}
+
+/* Accessibility font scale adjustments */
+body.font-scale-normal {
+  font-size: 16px;
+}
+
+body.font-scale-large {
+  font-size: 18px;
+}
+
+body.font-scale-large h1 { font-size: 2.8rem; }
+body.font-scale-large h2 { font-size: 2.2rem; }
+body.font-scale-large h3 { font-size: 1.8rem; }
+body.font-scale-large p,
+body.font-scale-large button,
+body.font-scale-large input,
+body.font-scale-large span {
+  font-size: 1.12rem;
+}
+
+body.font-scale-xlarge {
+  font-size: 20px;
+}
+
+body.font-scale-xlarge h1 { font-size: 3.2rem; }
+body.font-scale-xlarge h2 { font-size: 2.6rem; }
+body.font-scale-xlarge h3 { font-size: 2.1rem; }
+body.font-scale-xlarge p,
+body.font-scale-xlarge button,
+body.font-scale-xlarge input,
+body.font-scale-xlarge span {
+  font-size: 1.25rem;
+}
+
+/* High Contrast Mode for elderly visual accessibility */
+body.high-contrast-mode {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+body.high-contrast-mode .bg-white,
+body.high-contrast-mode .bg-slate-50,
+body.high-contrast-mode .bg-teal-50 {
+  background-color: #121212 !important;
+  color: #ffffff !important;
+  border-color: #facc15 !important;
+}
+
+body.high-contrast-mode .text-slate-900,
+body.high-contrast-mode .text-slate-800,
+body.high-contrast-mode .text-slate-700 {
+  color: #ffffff !important;
+}
+
+body.high-contrast-mode .text-slate-600,
+body.high-contrast-mode .text-slate-500 {
+  color: #e2e8f0 !important;
+}
+
+body.high-contrast-mode button {
+  border-width: 2px !important;
+}
+
+/* Mirror video stream for selfie camera */
+.mirror {
+  transform: scaleX(-1);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
