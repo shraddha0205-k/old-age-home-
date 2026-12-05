@@ -1,5 +1,10 @@
-// Sound alert generator using Web Audio API (safe, offline-capable, cross-browser)
+// Sound alert generator using custom SOS audio + Web Audio API fallback + Service Worker OS Notifications
+const SOS_AUDIO_PATH = '/sos-alert.mp3';
+
 let audioCtx = null;
+let buzzIntervalId = null;
+let sosAudio = null;
+let isBuzzing = false;
 
 function getAudioContext() {
   if (!audioCtx && typeof window !== 'undefined') {
@@ -14,8 +19,7 @@ function getAudioContext() {
   return audioCtx;
 }
 
-// Emergency siren / warning beep
-export function playEmergencyAlertSound() {
+function playSynthSirenBurst() {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -26,14 +30,13 @@ export function playEmergencyAlertSound() {
     osc.type = 'sawtooth';
     const now = ctx.currentTime;
 
-    // Siren frequency sweep up and down
-    osc.frequency.setValueAtTime(800, now);
-    osc.frequency.linearRampToValueAtTime(1200, now + 0.25);
-    osc.frequency.linearRampToValueAtTime(800, now + 0.5);
-    osc.frequency.linearRampToValueAtTime(1200, now + 0.75);
-    osc.frequency.linearRampToValueAtTime(800, now + 1.0);
+    osc.frequency.setValueAtTime(780, now);
+    osc.frequency.linearRampToValueAtTime(1240, now + 0.25);
+    osc.frequency.linearRampToValueAtTime(780, now + 0.5);
+    osc.frequency.linearRampToValueAtTime(1240, now + 0.75);
+    osc.frequency.linearRampToValueAtTime(780, now + 1.0);
 
-    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.setValueAtTime(0.32, now);
     gain.gain.exponentialRampToValueAtTime(0.01, now + 1.2);
 
     osc.connect(gain);
@@ -43,6 +46,140 @@ export function playEmergencyAlertSound() {
     osc.stop(now + 1.2);
   } catch (err) {
     console.warn('Audio alert error:', err);
+  }
+}
+
+function startFallbackBuzzInterval() {
+  if (buzzIntervalId || typeof window === 'undefined') return;
+  playSynthSirenBurst();
+  buzzIntervalId = window.setInterval(() => {
+    playSynthSirenBurst();
+  }, 1500);
+}
+
+// Single high-urgency SOS siren burst
+export function playEmergencyAlertSound() {
+  try {
+    if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+      const audio = new Audio(SOS_AUDIO_PATH);
+      audio.volume = 1.0;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          playSynthSirenBurst();
+        });
+      }
+    } else {
+      playSynthSirenBurst();
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate([400, 150, 400]);
+    }
+  } catch (err) {
+    console.warn('Audio alert error:', err);
+    playSynthSirenBurst();
+  }
+}
+
+// Continuous looping SOS siren while any app tab is open until silenced/resolved
+export function startContinuousEmergencyBuzz() {
+  if (typeof window === 'undefined') return;
+  if (isBuzzing) return;
+  isBuzzing = true;
+
+  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    navigator.vibrate([400, 150, 400]);
+  }
+
+  try {
+    if (typeof Audio !== 'undefined') {
+      if (!sosAudio) {
+        sosAudio = new Audio(SOS_AUDIO_PATH);
+        sosAudio.loop = true;
+        sosAudio.volume = 1.0;
+      }
+      sosAudio.currentTime = 0;
+      const playPromise = sosAudio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          if (isBuzzing) {
+            startFallbackBuzzInterval();
+          }
+        });
+      }
+      return;
+    }
+  } catch (err) {
+    console.warn('Audio loop error:', err);
+  }
+
+  startFallbackBuzzInterval();
+}
+
+export function stopContinuousEmergencyBuzz() {
+  isBuzzing = false;
+  if (sosAudio) {
+    try {
+      sosAudio.pause();
+      sosAudio.currentTime = 0;
+    } catch (err) {
+      console.warn('Audio stop error:', err);
+    }
+  }
+  if (buzzIntervalId && typeof window !== 'undefined') {
+    window.clearInterval(buzzIntervalId);
+    buzzIntervalId = null;
+  }
+  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    navigator.vibrate(0);
+  }
+}
+
+export function isEmergencyBuzzing() {
+  return isBuzzing;
+}
+
+// Persistent OS-level Service Worker notification (remains visible & alerts even after tab closes)
+export async function dispatchBackgroundSOSNotification(alert) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+  try {
+    let permission = Notification.permission;
+    if (permission === 'default') {
+      permission = await Notification.requestPermission();
+    }
+    if (permission !== 'granted') return;
+
+    if ('serviceWorker' in navigator) {
+      const registration = await navigator.serviceWorker.ready;
+      if (registration?.active) {
+        registration.active.postMessage({
+          type: 'TRIGGER_SOS_NOTIFICATION',
+          alert,
+        });
+        return;
+      }
+    }
+
+    // Fallback to standard Web Notification if SW is not active yet
+    new Notification(`SOS EMERGENCY: ${alert.residentName || 'Resident'}`, {
+      body: `${alert.type} in ${alert.room}. Immediate response required.`,
+      tag: 'eldercare-sos-alert',
+      requireInteraction: true,
+    });
+  } catch (err) {
+    console.warn('Background SOS notification notice:', err);
+  }
+}
+
+export async function clearBackgroundSOSNotification() {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    registration?.active?.postMessage({ type: 'CLEAR_SOS_NOTIFICATION' });
+  } catch {
+    // ignore
   }
 }
 
@@ -108,4 +245,3 @@ export function playCallRingtone() {
     console.warn('Audio ringtone error:', err);
   }
 }
-

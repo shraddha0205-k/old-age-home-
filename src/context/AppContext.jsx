@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import { AppContext } from './useApp';
 import {
   INITIAL_RESIDENTS,
   INITIAL_VOLUNTEERS,
@@ -11,9 +12,15 @@ import {
   INITIAL_CONSULTATION_NOTES,
   INITIAL_CALL_HISTORY,
 } from '../data/initialData';
-import { playEmergencyAlertSound, playSuccessChime, playCallRingtone } from '../utils/soundAlerts';
-
-const AppContext = createContext();
+import {
+  startContinuousEmergencyBuzz,
+  stopContinuousEmergencyBuzz,
+  dispatchBackgroundSOSNotification,
+  clearBackgroundSOSNotification,
+  playSuccessChime,
+  playCallRingtone,
+} from '../utils/soundAlerts';
+import { signOutFirebase } from '../config/firebase';
 
 export function AppProvider({ children }) {
   // Current active logged-in user profile
@@ -101,6 +108,23 @@ export function AppProvider({ children }) {
 
   // Notification toast stack - empty by default (no unwanted popups on load)
   const [notifications, setNotifications] = useState([]);
+  const [isSirenBuzzing, setIsSirenBuzzing] = useState(false);
+
+  // Sync SOS buzzing across any open browser tabs
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+    const channel = new BroadcastChannel('ecc_sos_channel');
+    channel.onmessage = (event) => {
+      if (event.data?.type === 'SOS_BUZZ_START') {
+        startContinuousEmergencyBuzz();
+        setIsSirenBuzzing(true);
+      } else if (event.data?.type === 'SOS_BUZZ_STOP') {
+        stopContinuousEmergencyBuzz();
+        setIsSirenBuzzing(false);
+      }
+    };
+    return () => channel.close();
+  }, []);
 
   // Sync to localStorage
   useEffect(() => { localStorage.setItem('ecc_user', JSON.stringify(currentUser)); }, [currentUser]);
@@ -194,6 +218,17 @@ export function AppProvider({ children }) {
     }
   };
 
+  const logout = async () => {
+    await signOutFirebase();
+    setCurrentUser(null);
+    localStorage.removeItem('ecc_user');
+    addNotification({
+      type: 'info',
+      title: 'Signed Out',
+      message: 'Your session has been securely closed.',
+    });
+  };
+
   // --- EMERGENCY SOS ACTIONS ---
   const triggerEmergency = ({
     residentId = 'res-1',
@@ -223,17 +258,41 @@ export function AppProvider({ children }) {
     };
 
     setEmergencyAlerts((prev) => [newAlert, ...prev]);
-    playEmergencyAlertSound();
+    startContinuousEmergencyBuzz();
+    setIsSirenBuzzing(true);
+    dispatchBackgroundSOSNotification(newAlert);
+
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      const ch = new BroadcastChannel('ecc_sos_channel');
+      ch.postMessage({ type: 'SOS_BUZZ_START', alert: newAlert });
+      ch.close();
+    }
 
     addNotification({
       type: 'danger',
-      title: `🚨 EMERGENCY: ${residentName}`,
+      title: `EMERGENCY: ${residentName}`,
       message: `${type} in ${room}! Immediate response required.`,
     });
     return newAlert;
   };
 
+  const silenceEmergencySiren = () => {
+    stopContinuousEmergencyBuzz();
+    setIsSirenBuzzing(false);
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      const ch = new BroadcastChannel('ecc_sos_channel');
+      ch.postMessage({ type: 'SOS_BUZZ_STOP' });
+      ch.close();
+    }
+  };
+
   const updateEmergencyStatus = (alertId, newStatus, note) => {
+    if (newStatus === 'Responding' || newStatus === 'Resolved') {
+      silenceEmergencySiren();
+    }
+    if (newStatus === 'Resolved') {
+      clearBackgroundSOSNotification();
+    }
     setEmergencyAlerts((prev) =>
       prev.map((alert) => {
         if (alert.id === alertId) {
@@ -258,6 +317,21 @@ export function AppProvider({ children }) {
 
   // --- VOLUNTEER ACTIONS ---
   const registerVolunteer = (formData) => {
+    const normalizedEmail = (formData.email || '').trim().toLowerCase();
+    const existing = volunteers.find(
+      (v) =>
+        (formData.googleId && v.googleId === formData.googleId) ||
+        (normalizedEmail && (v.email || '').trim().toLowerCase() === normalizedEmail)
+    );
+    if (existing) {
+      addNotification({
+        type: 'danger',
+        title: 'Duplicate Registration Blocked',
+        message: 'A volunteer account with this Google account or email is already registered.',
+      });
+      return null;
+    }
+
     const newVol = {
       id: 'vol-' + Date.now(),
       status: 'Pending',
@@ -265,6 +339,10 @@ export function AppProvider({ children }) {
       attendanceStreak: 0,
       rating: 5.0,
       assignedResidentIds: [],
+      googleId: formData.googleId || null,
+      googleVerified: Boolean(formData.googleVerified),
+      pinCode: formData.pinCode || '',
+      pinDetails: formData.pinDetails || null,
       photo: formData.photo || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=250&auto=format&fit=crop&q=80',
       ...formData,
     };
@@ -383,6 +461,16 @@ export function AppProvider({ children }) {
       type: 'success',
       title: 'Event Scheduled',
       message: `"${eventData.title}" created successfully!`,
+    });
+  };
+
+  const deleteEvent = (eventId) => {
+    const target = events.find((e) => e.id === eventId);
+    setEvents((prev) => prev.filter((e) => e.id !== eventId));
+    addNotification({
+      type: 'info',
+      title: 'Event Removed',
+      message: target ? `"${target.title}" has been removed.` : 'Event has been removed.',
     });
   };
 
@@ -568,12 +656,43 @@ export function AppProvider({ children }) {
     setActiveCall(null);
   };
 
+  const resetDemoData = () => {
+    localStorage.removeItem('ecc_residents');
+    localStorage.removeItem('ecc_volunteers');
+    localStorage.removeItem('ecc_tasks');
+    localStorage.removeItem('ecc_events');
+    localStorage.removeItem('ecc_emergency');
+    localStorage.removeItem('ecc_visits');
+    localStorage.removeItem('ecc_payments');
+    localStorage.removeItem('ecc_doctors');
+    localStorage.removeItem('ecc_notes');
+    localStorage.removeItem('ecc_call_history');
+
+    setResidents(INITIAL_RESIDENTS);
+    setVolunteers(INITIAL_VOLUNTEERS);
+    setTasks(INITIAL_TASKS);
+    setEvents(INITIAL_EVENTS);
+    setEmergencyAlerts(INITIAL_EMERGENCY_ALERTS);
+    setVisits(INITIAL_VISITS);
+    setPayments(INITIAL_PAYMENTS);
+    setDoctors(INITIAL_DOCTORS);
+    setConsultationNotes(INITIAL_CONSULTATION_NOTES);
+    setCallHistory(INITIAL_CALL_HISTORY);
+
+    addNotification({
+      type: 'info',
+      title: 'Demo Data Restored',
+      message: 'All default records have been restored from seed catalog.',
+    });
+  };
+
   return (
     <AppContext.Provider
       value={{
         currentUser,
         setCurrentUser,
         switchRole,
+        logout,
         residents,
         setResidents,
         volunteers,
@@ -594,6 +713,7 @@ export function AppProvider({ children }) {
         activeCall,
         startVideoCall,
         endVideoCall,
+        resetDemoData,
         fontScale,
         setFontScale,
         highContrast,
@@ -604,6 +724,8 @@ export function AppProvider({ children }) {
         // Methods
         triggerEmergency,
         updateEmergencyStatus,
+        silenceEmergencySiren,
+        isSirenBuzzing,
         registerVolunteer,
         updateVolunteerStatus,
         assignVolunteerToResident,
@@ -611,6 +733,7 @@ export function AppProvider({ children }) {
         updateTaskStatus,
         deleteTask,
         createEvent,
+        deleteEvent,
         addResident,
         updateResidentVitals,
         addConsultationNote,
@@ -622,13 +745,5 @@ export function AppProvider({ children }) {
       {children}
     </AppContext.Provider>
   );
-}
-
-export function useApp() {
-  const context = useContext(AppContext);
-  if (!context) {
-    throw new Error('useApp must be used within an AppProvider');
-  }
-  return context;
 }
 

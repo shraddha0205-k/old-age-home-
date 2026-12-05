@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/useApp';
 import { formatCurrencyINR, formatDate } from '../../utils/formatters';
 import {
   Shield,
@@ -40,6 +40,7 @@ export default function AdminDashboard() {
     deleteTask,
     events,
     createEvent,
+    deleteEvent,
     addResident,
     emergencyAlerts,
     updateEmergencyStatus,
@@ -49,21 +50,15 @@ export default function AdminDashboard() {
     addNotification,
   } = useApp();
 
-  const [searchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') || 'overview';
-
-  const [activeTab, setActiveTab] = useState(initialTab);
-
-  // Sync tab with URL if param changes
-  useEffect(() => {
-    const tabParam = searchParams.get('tab');
-    if (tabParam) setActiveTab(tabParam);
-  }, [searchParams]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'overview';
+  const setActiveTab = (tab) => setSearchParams({ tab });
 
   // Modals state
   const [isAddResidentModalOpen, setIsAddResidentModalOpen] = useState(false);
   const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
   const [isCreateEventModalOpen, setIsCreateEventModalOpen] = useState(false);
+  const [eventToRemove, setEventToRemove] = useState(null);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
   // New Resident Form State
@@ -947,41 +942,97 @@ export default function AdminDashboard() {
               </div>
 
               <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-                {events.map((evt) => (
-                  <div
-                    key={evt.id}
-                    className="p-6 rounded-3xl border border-slate-200 bg-white shadow-sm flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800">
-                          {evt.category}
-                        </span>
-                        <span className="text-xs font-bold text-slate-500">
-                          {evt.status}
-                        </span>
+                {events.length === 0 ? (
+                  <div className="md:col-span-2 p-10 text-center rounded-2xl border border-dashed border-stone-300 bg-stone-50 text-stone-500 text-sm">
+                    No events scheduled. Click <strong>Create Event</strong> to add one.
+                  </div>
+                ) : (
+                  events.map((evt) => (
+                    <div
+                      key={evt.id}
+                      className="p-6 rounded-2xl border border-stone-200 bg-white shadow-sm flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                            {evt.category}
+                          </span>
+                          <span className="text-xs font-semibold text-stone-500">
+                            {evt.status}
+                          </span>
+                        </div>
+
+                        <h3 className="font-extrabold text-lg text-stone-900 mb-1">
+                          {evt.title}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-stone-600 leading-relaxed mb-4">
+                          {evt.description}
+                        </p>
+
+                        <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 text-xs space-y-1">
+                          <p><strong>Date & Time:</strong> {evt.date} • {evt.time}</p>
+                          <p><strong>Venue:</strong> {evt.location}</p>
+                          <p><strong>Volunteers Needed:</strong> {evt.volunteersNeeded} slots</p>
+                        </div>
                       </div>
 
-                      <h3 className="font-extrabold text-lg text-slate-900 mb-1">
-                        {evt.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-4">
-                        {evt.description}
-                      </p>
-
-                      <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-1">
-                        <p><strong>Date & Time:</strong> {evt.date} • {evt.time}</p>
-                        <p><strong>Venue:</strong> {evt.location}</p>
-                        <p><strong>Volunteers Needed:</strong> {evt.volunteersNeeded} slots</p>
+                      <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between gap-3 text-xs text-stone-500">
+                        <span className="truncate">
+                          Assigned: {evt.volunteersAssigned?.join(', ') || 'No volunteers allocated'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEventToRemove(evt)}
+                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold flex items-center gap-1.5 shrink-0 transition"
+                          title={`Remove ${evt.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove</span>
+                        </button>
                       </div>
                     </div>
+                  ))
+                )}
+              </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
-                      Assigned: {evt.volunteersAssigned?.join(', ') || 'No volunteers allocated'}
+              {/* Remove Event Quick Section */}
+              {events.length > 0 && (
+                <div className="mt-8 pt-6 border-t border-stone-200">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-stone-900">
+                        Remove Event
+                      </h3>
+                      <p className="text-xs text-stone-500">
+                        Select an event below to cancel and remove it from the community calendar.
+                      </p>
                     </div>
                   </div>
-                ))}
-              </div>
+                  <div className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-stone-50/60 overflow-hidden">
+                    {events.map((evt) => (
+                      <div
+                        key={`remove-${evt.id}`}
+                        className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-white hover:bg-stone-50 transition"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-stone-900 truncate">{evt.title}</p>
+                          <p className="text-xs text-stone-500">
+                            {evt.date} • {evt.time} • {evt.location}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setEventToRemove(evt)}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove Event</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1399,6 +1450,49 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIRM REMOVE EVENT */}
+      {eventToRemove && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200">
+              <h3 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+                <span>Confirm Event Removal</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEventToRemove(null)}
+                className="text-stone-400 hover:text-stone-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-stone-600 leading-relaxed">
+              Are you sure you want to remove <strong className="text-stone-900">{eventToRemove.title}</strong> scheduled for <span className="font-semibold">{eventToRemove.date}</span>?
+            </p>
+            <div className="pt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setEventToRemove(null)}
+                className="flex-1 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs rounded-xl transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteEvent(eventToRemove.id);
+                  setEventToRemove(null);
+                }}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition"
+              >
+                Remove Event
+              </button>
+            </div>
           </div>
         </div>
       )}

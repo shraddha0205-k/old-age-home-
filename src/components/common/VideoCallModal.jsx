@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/useApp';
 import {
   Mic,
   MicOff,
@@ -21,23 +21,24 @@ export default function VideoCallModal() {
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isVideoDisabled, setIsVideoDisabled] = useState(false);
   const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
-  const [callDuration, setCallDuration] = useState(0);
   const [cameraAccess, setCameraAccess] = useState(false);
   const [quickEmoji, setQuickEmoji] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const localVideoRef = useRef(null);
 
   // Timer for active call
   useEffect(() => {
-    if (!activeCall) {
-      setCallDuration(0);
-      return;
-    }
+    if (!activeCall) return;
     const timer = setInterval(() => {
-      setCallDuration((prev) => prev + 1);
+      setNow(Date.now());
     }, 1000);
     return () => clearInterval(timer);
   }, [activeCall]);
+
+  const callDuration = activeCall?.startedAt
+    ? Math.max(0, Math.floor((now - activeCall.startedAt) / 1000))
+    : 0;
 
   // Request actual webcam if available
   useEffect(() => {

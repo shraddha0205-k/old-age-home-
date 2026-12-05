@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, Component } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { AppProvider, useApp } from './context/AppContext';
+import { AppProvider } from './context/AppContext';
+import { useApp } from './context/useApp';
 
 // Common Components
 import AccessibilityBar from './components/common/AccessibilityBar';
@@ -8,17 +9,23 @@ import EmergencyBanner from './components/common/EmergencyBanner';
 import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
 import VideoCallModal from './components/common/VideoCallModal';
+import DemoRoleSwitcher from './components/common/DemoRoleSwitcher';
+import ProtectedRoute from './components/common/ProtectedRoute';
 
 // Pages
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import VolunteerRegister from './pages/volunteer/VolunteerRegister';
 import VolunteerDashboard from './pages/volunteer/VolunteerDashboard';
+import VolunteerLogin from './pages/volunteer/VolunteerLogin';
 import AdminLogin from './pages/admin/AdminLogin';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ResidentDashboard from './pages/resident/ResidentDashboard';
+import ResidentLogin from './pages/resident/ResidentLogin';
 import RelativeDashboard from './pages/relative/RelativeDashboard';
+import RelativeLogin from './pages/relative/RelativeLogin';
 import DoctorDashboard from './pages/doctor/DoctorDashboard';
+import DoctorLogin from './pages/doctor/DoctorLogin';
 
 // Helper component to synchronize body accessibility classes & scroll to top on navigation
 function LayoutWrapper({ children }) {
@@ -38,7 +45,7 @@ function LayoutWrapper({ children }) {
   }, [fontScale, highContrast]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 relative selection:bg-teal-500 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-[#faf9f6] text-stone-900 relative selection:bg-teal-700 selection:text-white">
       {/* Accessibility & Emergency Broadcasts */}
       <AccessibilityBar />
       <EmergencyBanner />
@@ -52,6 +59,7 @@ function LayoutWrapper({ children }) {
       {/* Global Overlays */}
       <Footer />
       <VideoCallModal />
+      <DemoRoleSwitcher />
 
       {/* Floating Toast Notification Stack (Empty on load, auto-dismissing on user action) */}
       {notifications.length > 0 && (
@@ -95,24 +103,99 @@ function LayoutWrapper({ children }) {
   );
 }
 
+// Error boundary to prevent blank screens if a route encounters a runtime error
+class PageErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Unexpected rendering error' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="max-w-xl mx-auto my-12 p-6 bg-white rounded-2xl border border-rose-200 shadow-sm text-center space-y-3">
+          <h2 className="text-lg font-bold text-rose-700">Something went wrong loading this page</h2>
+          <p className="text-sm text-slate-600">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              window.location.href = '/';
+            }}
+            className="px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-bold hover:bg-teal-800"
+          >
+            Return Home
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <AppProvider>
       <Router>
         <LayoutWrapper>
-          <Routes>
+          <PageErrorBoundary>
+            <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/resident/login" element={<ResidentLogin />} />
+            <Route
+              path="/resident/dashboard"
+              element={
+                <ProtectedRoute allowedRole="resident">
+                  <ResidentDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/volunteer/login" element={<VolunteerLogin />} />
             <Route path="/volunteer/register" element={<VolunteerRegister />} />
-            <Route path="/volunteer/dashboard" element={<VolunteerDashboard />} />
+            <Route
+              path="/volunteer/dashboard"
+              element={
+                <ProtectedRoute allowedRole="volunteer">
+                  <VolunteerDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/relative/login" element={<RelativeLogin />} />
+            <Route
+              path="/relative/dashboard"
+              element={
+                <ProtectedRoute allowedRole="relative">
+                  <RelativeDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/doctor/login" element={<DoctorLogin />} />
+            <Route
+              path="/doctor/dashboard"
+              element={
+                <ProtectedRoute allowedRole="doctor">
+                  <DoctorDashboard />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/resident/dashboard" element={<ResidentDashboard />} />
-            <Route path="/relative/dashboard" element={<RelativeDashboard />} />
-            <Route path="/doctor/dashboard" element={<DoctorDashboard />} />
+            <Route
+              path="/admin/dashboard"
+              element={
+                <ProtectedRoute allowedRole="admin">
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
             {/* Fallback route */}
             <Route path="*" element={<LandingPage />} />
           </Routes>
+          </PageErrorBoundary>
         </LayoutWrapper>
       </Router>
     </AppProvider>

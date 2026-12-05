@@ -1,25 +1,15 @@
 import React, { useState } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/useApp';
 import SaathiAssistant from '../../components/saathi/SaathiAssistant';
 import SOSModal from '../../components/emergency/SOSModal';
 import {
-  HeartHandshake,
   AlertOctagon,
   Video,
-  PhoneCall,
   Calendar,
-  Clock,
   Pill,
   Coffee,
   CheckCircle2,
-  Heart,
-  Bot,
-  Volume2,
   Activity,
-  Smile,
-  ShieldAlert,
-  User,
-  Sparkles,
 } from 'lucide-react';
 
 export default function ResidentDashboard() {
@@ -27,13 +17,10 @@ export default function ResidentDashboard() {
     currentUser,
     residents,
     startVideoCall,
-    triggerEmergency,
     addNotification,
   } = useApp();
 
   const [isSOSOpen, setIsSOSOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState('assistant'); // 'assistant' | 'schedule' | 'health' | 'family'
-  const [helpRequestSent, setHelpRequestSent] = useState(false);
 
   // Current resident
   const resident =
@@ -41,13 +28,11 @@ export default function ResidentDashboard() {
     residents[0];
 
   const handleNormalHelp = (helpType) => {
-    setHelpRequestSent(true);
     addNotification({
       type: 'info',
       title: 'Attendant Notified',
       message: `Assistance requested for: ${helpType}. Floor attendant Raju is visiting Room ${resident.room}.`,
     });
-    setTimeout(() => setHelpRequestSent(false), 4000);
   };
 
   const handleCallFamily = () => {
@@ -67,46 +52,50 @@ export default function ResidentDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-teal-50/40 py-6 px-3 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
+    <div className="min-h-screen bg-[#faf9f6] py-6 px-3 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-6">
         {/* ELDERLY-FRIENDLY TOP WELCOME & EMERGENCY SOS BAR */}
-        <div className="bg-white rounded-3xl p-5 sm:p-8 shadow-xl border-2 border-teal-200">
+        <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-stone-200">
           <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
             {/* Resident Profile Badge */}
             <div className="flex items-center gap-4 sm:gap-6 w-full lg:w-auto">
               <img
                 src={resident.photo}
                 alt={resident.name}
-                className="w-20 h-20 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-teal-500 shadow-md"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 24 24' fill='none' stroke='%230d9488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E";
+                }}
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-teal-700 shadow-sm"
               />
               <div>
-                <span className="inline-block px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-teal-100 text-teal-800 mb-1">
+                <span className="inline-block px-3 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-900 border border-teal-200 mb-1">
                   {resident.room}
                 </span>
-                <h1 className="text-2xl sm:text-4xl font-black text-slate-900 leading-tight">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 leading-tight tracking-tight">
                   {resident.name}
                 </h1>
-                <p className="text-base sm:text-lg text-teal-800 font-bold mt-0.5">
+                <p className="text-base text-teal-800 font-bold mt-0.5">
                   {resident.kannadaName || 'ರಾಮಚಂದ್ರ ರಾವ್'}
                 </p>
-                <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-                  Companion: <strong>{resident.assignedVolunteerName || 'Sneha Hegde'}</strong> • Doctor: <strong>{resident.assignedDoctorName}</strong>
+                <p className="text-xs sm:text-sm text-stone-500 font-medium mt-1">
+                  Companion: <strong className="text-stone-700">{resident.assignedVolunteerName || 'Sneha Hegde'}</strong> • Doctor: <strong className="text-stone-700">{resident.assignedDoctorName}</strong>
                 </p>
               </div>
             </div>
 
             {/* GIANT ACTION BUTTONS: RED SOS & VIDEO CALL */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full lg:w-auto">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 w-full lg:w-auto">
               {/* BIG RED SOS BUTTON */}
               <button
                 type="button"
                 onClick={() => setIsSOSOpen(true)}
-                className="py-5 px-6 sm:px-8 rounded-3xl bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 hover:from-rose-700 hover:to-red-800 text-white font-black text-lg sm:text-xl tracking-wider uppercase shadow-2xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-3 border-4 border-rose-300 ring-4 ring-rose-500/20 animate-pulse"
+                className="py-4 px-6 sm:px-7 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-base sm:text-lg tracking-wide uppercase shadow-md hover:shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-3 border-2 border-rose-500"
               >
-                <AlertOctagon className="w-8 h-8 text-white" />
+                <AlertOctagon className="w-7 h-7 text-white shrink-0" />
                 <div className="text-left">
-                  <div className="text-xl sm:text-2xl leading-none">🚨 SOS EMERGENCY</div>
-                  <div className="text-xs font-semibold text-rose-100 tracking-normal mt-0.5">
+                  <div className="text-lg sm:text-xl leading-none">SOS EMERGENCY</div>
+                  <div className="text-xs font-semibold text-rose-100 tracking-normal mt-1">
                     ತುರ್ತು ಸಹಾಯ / ಎಮರ್ಜೆನ್ಸಿ
                   </div>
                 </div>
@@ -116,66 +105,17 @@ export default function ResidentDashboard() {
               <button
                 type="button"
                 onClick={handleCallFamily}
-                className="py-5 px-6 sm:px-8 rounded-3xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-black text-lg sm:text-xl tracking-wide shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-3 border-4 border-teal-300"
+                className="py-4 px-6 sm:px-7 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white font-bold text-base sm:text-lg shadow-sm hover:shadow active:scale-[0.98] transition-all flex items-center justify-center gap-3 border border-teal-700"
               >
-                <Video className="w-8 h-8 text-white" />
+                <Video className="w-7 h-7 text-white shrink-0" />
                 <div className="text-left">
-                  <div className="text-lg sm:text-xl leading-none">Family Video Call</div>
-                  <div className="text-xs font-semibold text-teal-100 tracking-normal mt-0.5">
+                  <div className="text-base sm:text-lg leading-none">Family Video Call</div>
+                  <div className="text-xs font-medium text-teal-100 tracking-normal mt-1">
                     ಮಗನೊಂದಿಗೆ ವೀಡಿಯೊ ಕರೆ
                   </div>
                 </div>
               </button>
             </div>
-          </div>
-        </div>
-
-        {/* NORMAL NON-EMERGENCY ASSISTANCE BAR (LARGE TOUCH TARGETS) */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-md border border-slate-200">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-800 flex items-center gap-2">
-              <Smile className="w-5 h-5 text-teal-600" />
-              ದೈನಂದಿನ ಸಹಾಯ / Quick Attendant Requests (Non-Emergency):
-            </h3>
-            {helpRequestSent && (
-              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full animate-bounce">
-                ✓ Attendant Dispatched to {resident.room}
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <button
-              onClick={() => handleNormalHelp('Drinking Water')}
-              className="p-4 rounded-2xl bg-cyan-50 hover:bg-cyan-100 border-2 border-cyan-200 text-cyan-900 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-95 shadow-sm"
-            >
-              <span className="text-2xl">💧</span>
-              <span>ಕುಡಿಯುವ ನೀರು (Water)</span>
-            </button>
-
-            <button
-              onClick={() => handleNormalHelp('Meal & Snack Help')}
-              className="p-4 rounded-2xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 text-amber-900 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-95 shadow-sm"
-            >
-              <span className="text-2xl">🍛</span>
-              <span>ತಿಂಡಿ / ಊಟ (Food)</span>
-            </button>
-
-            <button
-              onClick={() => handleNormalHelp('Walking & Mobility Support')}
-              className="p-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-200 text-emerald-900 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-95 shadow-sm"
-            >
-              <span className="text-2xl">🚶</span>
-              <span>ವಾಕಿಂಗ್ ಸಹಾಯ (Walk)</span>
-            </button>
-
-            <button
-              onClick={handleCallDoctor}
-              className="p-4 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-900 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-95 shadow-sm"
-            >
-              <span className="text-2xl">🩺</span>
-              <span>ಡಾಕ್ಟರ್ ಸಂಪರ್ಕ (Doctor)</span>
-            </button>
           </div>
         </div>
 
@@ -186,6 +126,8 @@ export default function ResidentDashboard() {
             <SaathiAssistant
               onTriggerSOS={() => setIsSOSOpen(true)}
               onStartCall={handleCallFamily}
+              onAttendantRequest={handleNormalHelp}
+              onCallDoctor={handleCallDoctor}
             />
           </div>
 

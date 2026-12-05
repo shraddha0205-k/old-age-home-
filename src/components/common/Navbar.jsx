@@ -1,20 +1,19 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/useApp';
 import {
   HeartHandshake,
   AlertOctagon,
   Menu,
   X,
   LogIn,
+  LogOut,
   Heart,
-  Shield,
-  Users,
 } from 'lucide-react';
 import SOSModal from '../emergency/SOSModal';
 
 export default function Navbar() {
-  const { currentUser, switchRole, emergencyAlerts } = useApp();
+  const { currentUser, logout, emergencyAlerts } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
 
@@ -38,11 +37,21 @@ export default function Navbar() {
     setMobileMenuOpen(false);
   };
 
-  // Direct role switch & navigate
-  const handleRoleNav = (role, path) => {
-    switchRole(role);
-    navigate(path);
+  // Navigate to persona dashboard if authenticated as that role, otherwise to its private login page
+  const handleRoleNav = (role, dashboardPath) => {
+    if (currentUser?.role === role) {
+      navigate(dashboardPath);
+    } else {
+      navigate(`/${role}/login`);
+    }
     setMobileMenuOpen(false);
+  };
+
+  const handleLogout = async () => {
+    const role = currentUser?.role;
+    await logout();
+    setMobileMenuOpen(false);
+    navigate(role ? `/${role}/login` : '/login');
   };
 
   const isResidentActive = location.pathname.startsWith('/resident');
@@ -174,48 +183,65 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setIsSOSOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white font-black text-xs xl:text-sm tracking-wider uppercase shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 animate-pulse"
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs xl:text-sm tracking-wide uppercase shadow-sm hover:shadow transition-all ${
+                  activeEmergencies.length > 0 ? 'ring-2 ring-rose-300 animate-pulse' : ''
+                }`}
                 title="Immediate Emergency Assistance Button"
               >
                 <AlertOctagon className="w-4 h-4" />
                 <span>SOS Help</span>
                 {activeEmergencies.length > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-white" />
                 )}
               </button>
 
-              {/* Login / Active User Pill */}
+              {/* Login / Active User Pill + Sign Out */}
               {currentUser ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      currentUser.role === 'admin'
-                        ? '/admin/dashboard'
-                        : currentUser.role === 'volunteer'
-                        ? '/volunteer/dashboard'
-                        : currentUser.role === 'relative'
-                        ? '/relative/dashboard'
-                        : currentUser.role === 'doctor'
-                        ? '/doctor/dashboard'
-                        : '/resident/dashboard'
-                    )
-                  }
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-teal-200 bg-teal-50/80 hover:bg-teal-100 text-teal-900 transition"
-                  title={`Logged in as ${currentUser.name} (${currentUser.role})`}
-                >
-                  <img
-                    src={
-                      currentUser.photo ||
-                      'https://images.unsplash.com/photo-1544717305-2782549b5136?w=100&auto=format&fit=crop&q=80'
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        currentUser.role === 'admin'
+                          ? '/admin/dashboard'
+                          : currentUser.role === 'volunteer'
+                          ? '/volunteer/dashboard'
+                          : currentUser.role === 'relative'
+                          ? '/relative/dashboard'
+                          : currentUser.role === 'doctor'
+                          ? '/doctor/dashboard'
+                          : '/resident/dashboard'
+                      )
                     }
-                    alt={currentUser.name}
-                    className="w-6 h-6 rounded-full object-cover border border-teal-400"
-                  />
-                  <span className="text-xs font-bold capitalize max-w-[90px] truncate hidden xl:inline">
-                    {currentUser.role}
-                  </span>
-                </button>
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-teal-200 bg-teal-50/80 hover:bg-teal-100 text-teal-900 transition"
+                    title={`Logged in as ${currentUser.name} (${currentUser.role})`}
+                  >
+                    <img
+                      src={
+                        currentUser.photo ||
+                        'https://images.unsplash.com/photo-1544717305-2782549b5136?w=100&auto=format&fit=crop&q=80'
+                      }
+                      alt={currentUser.name}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 24 24' fill='none' stroke='%230d9488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E";
+                      }}
+                      className="w-6 h-6 rounded-full object-cover border border-teal-400"
+                    />
+                    <span className="text-xs font-bold capitalize max-w-[90px] truncate hidden xl:inline">
+                      {currentUser.role}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="p-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-stone-600 hover:text-stone-900 transition"
+                    title="Sign out"
+                    aria-label="Sign out"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
               ) : (
                 <Link
                   to="/login"
@@ -232,7 +258,7 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setIsSOSOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center gap-1 shadow animate-pulse"
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm"
               >
                 <AlertOctagon className="w-4 h-4" /> SOS Help
               </button>
@@ -343,10 +369,20 @@ export default function Navbar() {
               <Link
                 to="/login"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex-1 py-2 text-center bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
+                className="flex-1 py-2 text-center bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold transition shadow-sm"
               >
-                Switch Role / Login
+                Portal Login
               </Link>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="py-2 px-3 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-bold transition flex items-center gap-1"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              )}
             </div>
           </div>
         )}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../context/useApp';
+import GoogleSignInButton from '../../components/common/GoogleSignInButton';
 import {
   Shield,
   Lock,
@@ -159,6 +160,25 @@ export default function AdminLogin() {
               )}
             </button>
           </form>
+
+          {/* Divider */}
+          <div className="relative flex items-center justify-center">
+            <div className="border-t border-slate-200 w-full" />
+            <span className="bg-white px-3 text-xs font-bold text-slate-400 uppercase tracking-wider">
+              Or Sign In With Google
+            </span>
+          </div>
+
+          {/* Google Firebase Sign In */}
+          <GoogleSignInButton
+            role="admin"
+            defaultProfile={{
+              name: 'Chief Admin (Radhika Sharma)',
+              email: 'admin@eldercareconnect.org',
+            }}
+            destination="/admin/dashboard"
+            label="Sign in with Google (Authorized Staff)"
+          />
 
           {/* Quick Preset Demo Help */}
           <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl text-[11px] text-teal-900 flex items-center justify-between">

@@ -1,25 +1,18 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useApp } from '../../context/AppContext';
+import { useNavigate } from 'react-router-dom';
+import { useApp } from '../../context/useApp';
+import { authenticateGoogleVolunteer } from '../../config/firebase';
 import {
   Users,
   CheckCircle2,
-  Heart,
-  Calendar,
-  Clock,
-  BookOpen,
   Sparkles,
-  Phone,
-  Mail,
-  MapPin,
-  Camera,
-  AlertCircle,
-  ArrowRight,
   ShieldCheck,
+  Loader2,
+  Lock,
 } from 'lucide-react';
 
 export default function VolunteerRegister() {
-  const { registerVolunteer, switchRole } = useApp();
+  const { registerVolunteer, switchRole, volunteers, addNotification } = useApp();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -29,6 +22,7 @@ export default function VolunteerRegister() {
     email: '',
     phone: '',
     address: '',
+    pinCode: '',
     skills: ['Reading books', 'Conversational Kannada & Tulu'],
     languages: ['Kannada', 'English'],
     availableDays: ['Saturday', 'Sunday'],
@@ -39,6 +33,14 @@ export default function VolunteerRegister() {
     photo: '',
   });
 
+  const [googleAuth, setGoogleAuth] = useState(null); // { googleId, email, verified }
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [pinStatus, setPinStatus] = useState({
+    checking: false,
+    valid: false,
+    details: null,
+    error: '',
+  });
   const [errors, setErrors] = useState({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [createdVolunteer, setCreatedVolunteer] = useState(null);
@@ -91,16 +93,147 @@ export default function VolunteerRegister() {
     });
   };
 
-  const validate = () => {
+  const verifyIndianPinCode = async (pinValue, addressValue = formData.address) => {
+    const cleanPin = String(pinValue || '').trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      const errMsg = 'Enter a valid 6-digit Indian PIN code (cannot start with 0).';
+      setPinStatus({ checking: false, valid: false, details: null, error: errMsg });
+      return { valid: false, error: errMsg };
+    }
+
+    setPinStatus({ checking: true, valid: false, details: null, error: '' });
+    try {
+      const res = await fetch(`/api/pincode?pin=${encodeURIComponent(cleanPin)}`);
+      const data = await res.json();
+
+      if (!res.ok || !data?.valid) {
+        const errMsg = data?.error || `PIN code ${cleanPin} does not exist in India Post records.`;
+        setPinStatus({ checking: false, valid: false, details: null, error: errMsg });
+        return { valid: false, error: errMsg };
+      }
+
+      // Cross-check city/district/state if mentioned in Residential Address
+      const addrLower = (addressValue || '').toLowerCase();
+      if (addrLower.trim().length > 3) {
+        const expectedState = (data.state || '').toLowerCase();
+        const knownStates = [
+          'andhra pradesh', 'arunachal pradesh', 'assam', 'bihar', 'chhattisgarh', 'goa',
+          'gujarat', 'haryana', 'himachal pradesh', 'jharkhand', 'karnataka', 'kerala',
+          'madhya pradesh', 'maharashtra', 'manipur', 'meghalaya', 'mizoram', 'nagaland',
+          'odisha', 'punjab', 'rajasthan', 'sikkim', 'tamil nadu', 'telangana', 'tripura',
+          'uttar pradesh', 'uttarakhand', 'west bengal', 'delhi', 'puducherry', 'chandigarh',
+        ];
+        const mentionedOtherState = knownStates.find(
+          (st) => st !== expectedState && addrLower.includes(st)
+        );
+        if (mentionedOtherState) {
+          const mismatchMsg = `PIN ${cleanPin} belongs to ${data.district}, ${data.state}, which does not match "${mentionedOtherState}" in your address.`;
+          setPinStatus({ checking: false, valid: false, details: data, error: mismatchMsg });
+          return { valid: false, error: mismatchMsg };
+        }
+      }
+
+      setPinStatus({ checking: false, valid: true, details: data, error: '' });
+      setErrors((prev) => ({ ...prev, pinCode: undefined }));
+      return { valid: true, details: data };
+    } catch {
+      const errMsg = 'Unable to verify PIN code with India Post right now. Please try again.';
+      setPinStatus({ checking: false, valid: false, details: null, error: errMsg });
+      return { valid: false, error: errMsg };
+    }
+  };
+
+  const handleContinueWithGoogle = async () => {
+    setIsGoogleLoading(true);
+    setErrors((prev) => ({ ...prev, email: undefined }));
+
+    try {
+      const result = await authenticateGoogleVolunteer();
+      if (!result.success || !result.user) {
+        setErrors((prev) => ({
+          ...prev,
+          email: result.error || 'Google authentication failed.',
+        }));
+        addNotification({
+          type: 'danger',
+          title: 'Google Authentication Required',
+          message: result.error || 'Please sign in with a valid Google account.',
+        });
+        return;
+      }
+
+      const gUser = result.user;
+      const normalizedEmail = (gUser.email || '').trim().toLowerCase();
+      const duplicate = volunteers.find(
+        (v) =>
+          (gUser.googleId && v.googleId === gUser.googleId) ||
+          (normalizedEmail && (v.email || '').trim().toLowerCase() === normalizedEmail)
+      );
+
+      if (duplicate) {
+        const dupMsg = `This Google account (${gUser.email}) is already registered as a volunteer.`;
+        setErrors((prev) => ({ ...prev, email: dupMsg }));
+        addNotification({
+          type: 'danger',
+          title: 'Duplicate Google Account',
+          message: dupMsg,
+        });
+        return;
+      }
+
+      setGoogleAuth({
+        googleId: gUser.googleId,
+        uid: gUser.uid,
+        email: gUser.email,
+        verified: true,
+      });
+
+      setFormData((prev) => ({
+        ...prev,
+        email: gUser.email,
+        name: prev.name.trim() ? prev.name : (gUser.name || ''),
+        photo: prev.photo.trim() ? prev.photo : (gUser.photo || ''),
+      }));
+
+      addNotification({
+        type: 'success',
+        title: 'Google Account Verified',
+        message: `Authenticated as ${gUser.email}`,
+      });
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  };
+
+  const validate = async () => {
     const errs = {};
     if (!formData.name.trim()) errs.name = 'Full name is required';
     if (!formData.age || Number(formData.age) < 16 || Number(formData.age) > 80)
       errs.age = 'Age must be between 16 and 80';
-    if (!formData.email.trim() || !formData.email.includes('@'))
-      errs.email = 'Valid email is required';
+
+    if (!googleAuth?.verified || !formData.email.trim()) {
+      errs.email = 'Please click "Continue with Google" to verify your email address.';
+    } else {
+      const normalizedEmail = formData.email.trim().toLowerCase();
+      const duplicate = volunteers.find(
+        (v) =>
+          (googleAuth.googleId && v.googleId === googleAuth.googleId) ||
+          (normalizedEmail && (v.email || '').trim().toLowerCase() === normalizedEmail)
+      );
+      if (duplicate) {
+        errs.email = 'This Google account is already registered. Duplicate registrations are not allowed.';
+      }
+    }
+
     if (!formData.phone.trim() || formData.phone.length < 10)
       errs.phone = 'Valid phone number is required (10 digits)';
     if (!formData.address.trim()) errs.address = 'Residential address is required';
+
+    const pinCheck = await verifyIndianPinCode(formData.pinCode, formData.address);
+    if (!pinCheck.valid) {
+      errs.pinCode = pinCheck.error || 'Valid 6-digit Indian PIN code is required';
+    }
+
     if (!formData.emergencyContact.trim())
       errs.emergencyContact = 'Emergency contact person and phone required';
     if (!formData.reason.trim())
@@ -114,14 +247,22 @@ export default function VolunteerRegister() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) {
+    const isValid = await validate();
+    if (!isValid) {
       window.scrollTo({ top: 150, behavior: 'smooth' });
       return;
     }
 
-    const newVol = registerVolunteer(formData);
+    const newVol = registerVolunteer({
+      ...formData,
+      googleId: googleAuth.googleId,
+      googleVerified: true,
+      pinDetails: pinStatus.details,
+    });
+    if (!newVol) return;
+
     setCreatedVolunteer(newVol);
     setIsSubmitted(true);
   };
@@ -170,6 +311,40 @@ export default function VolunteerRegister() {
                   <span className="w-6 h-6 rounded-full bg-teal-600 text-white text-xs font-bold flex items-center justify-center">1</span>
                   Personal & Contact Details
                 </h3>
+
+                {/* Google OAuth 2.0 Verification Bar (Non-intrusive, preserves existing form layout) */}
+                <div className="mb-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-slate-700">
+                    {googleAuth?.verified ? (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        Verified Google Account: {googleAuth.email}
+                      </span>
+                    ) : (
+                      <span>
+                        <strong>Google Verification Required:</strong> Authenticate with Google to auto-fill &amp; lock your verified email address.
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleContinueWithGoogle}
+                    disabled={isGoogleLoading}
+                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 transition shrink-0 disabled:opacity-60"
+                  >
+                    {isGoogleLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
+                    ) : (
+                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.15z" />
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.24v3.15C3.26 21.36 7.36 24 12 24z" />
+                        <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.24C.45 8.15 0 9.99 0 12s.45 3.85 1.24 5.42l4.04-3.15z" />
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.24 6.58l4.04 3.15c.95-2.83 3.6-4.98 6.72-4.98z" />
+                      </svg>
+                    )}
+                    <span>{googleAuth?.verified ? 'Switch Google Account' : 'Continue with Google'}</span>
+                  </button>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
@@ -221,17 +396,26 @@ export default function VolunteerRegister() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Email Address *
+                    <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>Email Address *</span>
+                      {googleAuth?.verified && (
+                        <span className="text-[10px] text-emerald-700 font-bold inline-flex items-center gap-1">
+                          <Lock className="w-3 h-3" /> Verified
+                        </span>
+                      )}
                     </label>
                     <input
                       type="email"
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="sneha.hegde@example.com"
+                      readOnly
+                      placeholder="Continue with Google to populate"
                       className={`w-full px-4 py-2.5 rounded-xl border ${
-                        errors.email ? 'border-rose-500 bg-rose-50' : 'border-slate-300'
-                      } text-sm focus:border-teal-600 outline-none`}
+                        errors.email
+                          ? 'border-rose-500 bg-rose-50'
+                          : googleAuth?.verified
+                            ? 'border-emerald-400 bg-emerald-50/40 text-slate-800'
+                            : 'border-slate-300 bg-slate-100 text-slate-500'
+                      } text-sm outline-none cursor-not-allowed`}
                     />
                     {errors.email && <p className="text-xs text-rose-600 mt-1">{errors.email}</p>}
                   </div>
@@ -259,13 +443,70 @@ export default function VolunteerRegister() {
                     <input
                       type="text"
                       value={formData.address}
-                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                      placeholder="Street, Area, City, Pin Code (e.g. Kadri Hills, Mangaluru, Karnataka)"
+                      onChange={(e) => {
+                        const nextAddr = e.target.value;
+                        setFormData({ ...formData, address: nextAddr });
+                        if (/^[1-9][0-9]{5}$/.test(formData.pinCode)) {
+                          verifyIndianPinCode(formData.pinCode, nextAddr);
+                        }
+                      }}
+                      placeholder="Street, Area, City, State (e.g. Kadri Hills, Mangaluru, Karnataka)"
                       className={`w-full px-4 py-2.5 rounded-xl border ${
                         errors.address ? 'border-rose-500 bg-rose-50' : 'border-slate-300'
                       } text-sm focus:border-teal-600 outline-none`}
                     />
                     {errors.address && <p className="text-xs text-rose-600 mt-1">{errors.address}</p>}
+
+                    {/* Strict Indian Postal PIN Code Verification */}
+                    <div className="mt-3 flex flex-col sm:flex-row sm:items-start gap-3">
+                      <div className="w-full sm:w-56">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Indian PIN Code (6 digits) *
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={formData.pinCode}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                            setFormData({ ...formData, pinCode: digits });
+                            if (digits.length === 6) {
+                              verifyIndianPinCode(digits, formData.address);
+                            } else {
+                              setPinStatus({ checking: false, valid: false, details: null, error: '' });
+                            }
+                          }}
+                          placeholder="e.g. 575002"
+                          className={`w-full px-4 py-2.5 rounded-xl border ${
+                            errors.pinCode || pinStatus.error
+                              ? 'border-rose-500 bg-rose-50'
+                              : pinStatus.valid
+                                ? 'border-emerald-400 bg-emerald-50/40'
+                                : 'border-slate-300'
+                          } text-sm focus:border-teal-600 outline-none font-mono`}
+                        />
+                      </div>
+                      <div className="flex-1 sm:pt-6 text-xs">
+                        {pinStatus.checking && (
+                          <span className="inline-flex items-center gap-1.5 text-teal-700 font-semibold">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Verifying with India Post...
+                          </span>
+                        )}
+                        {!pinStatus.checking && pinStatus.valid && pinStatus.details && (
+                          <span className="inline-flex items-center gap-1.5 text-emerald-700 font-bold">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            Verified: {pinStatus.details.primaryPostOffice} PO, {pinStatus.details.district}, {pinStatus.details.state}
+                          </span>
+                        )}
+                        {!pinStatus.checking && (errors.pinCode || pinStatus.error) && (
+                          <p className="text-rose-600 font-medium">
+                            {errors.pinCode || pinStatus.error}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="sm:col-span-3">
